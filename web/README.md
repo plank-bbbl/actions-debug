@@ -20,3 +20,9 @@ Cloudflare 通配符橙云 + Flexible HTTPS。
 本地跑：`PORT=18083 python3 app.py`（纯标准库，无依赖）。
 
 高级终端保留在第三个标签（runs/watch/logs 等命令）。
+
+## 登录（2026-12-28）
+新账号只能第三方登录创建（auth.plankhot.xyz OAuth：GitHub/Lark/B站），
+入口先过自托管 Cap 人机验证（cap.plankhot.xyz，scope=actions）防秒注册；
+密码注册已关闭。老账号密码登录保留（也要过 Cap），登录后可绑定第三方。
+GitHub device flow 授权（拿 repo/workflow token）不变，第三方登录只是本站身份。

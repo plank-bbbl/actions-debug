@@ -69,6 +69,8 @@ def db():
       user_id INTEGER, device_code_enc TEXT, user_code TEXT,
       interval_s INTEGER, expires INTEGER, last_poll INTEGER);
     """)
+    oauth_migrate(c)
+    c.commit()
     return c
 
 def hash_pw(pw, salt_hex):
@@ -85,6 +87,110 @@ def window_ok(key, limit, span):
     lst.append(now)
     _hits[key] = lst
     return True
+
+
+# ---- Plank 第三方登录 (auth.plankhot.xyz OAuth: GitHub/Lark/B站) ----
+# 新账号只能第三方登录创建（防秒注册）；老账号密码登录保留，
+# 登录后可点绑定把第三方身份绑到老账号。client_secret 只在服务器
+# oauth.env (600)，不进代码/聊天。
+OAUTH_CLIENT_ID = "plank_actions"
+OAUTH_REDIRECT = os.environ.get("PLANK_OAUTH_REDIRECT",
+                                "https://actions.plankhot.xyz/auth/callback")
+AUTH_PUBLIC = os.environ.get("PLANK_AUTH_PUBLIC", "https://auth.plankhot.xyz")
+AUTH_LOCAL = os.environ.get("PLANK_AUTH_LOCAL", "http://127.0.0.1:18081")
+OAUTH_PROVIDERS = ("github", "lark", "bilibili")
+def oauth_secret():
+    v = os.environ.get("PLANK_OAUTH_SECRET", "")
+    if v:
+        return v
+    try:
+        for line in open(os.path.join(ROOT, "oauth.env")):
+            k, _, val = line.strip().partition("=")
+            if k.strip() == "CLIENT_SECRET":
+                return val.strip()
+    except OSError:
+        pass
+    return ""
+def oauth_authorize_url(provider, state):
+    import urllib.parse as _up
+    q = _up.urlencode({"client_id": OAUTH_CLIENT_ID,
+                        "redirect_uri": OAUTH_REDIRECT,
+                        "response_type": "code", "scope": "openid profile",
+                        "state": state, "provider": provider})
+    return AUTH_PUBLIC + "/oauth/authorize?" + q
+def oauth_exchange(code):
+    """code -> userinfo dict (sub/provider/name/email/avatar) or None.
+    Token exchange goes to the local auth service, not via Cloudflare."""
+    import urllib.parse as _up
+    sec = oauth_secret()
+    if not sec or not code:
+        return None
+    try:
+        data = _up.urlencode({"grant_type": "authorization_code",
+                               "code": code, "client_id": OAUTH_CLIENT_ID,
+                               "client_secret": sec,
+                               "redirect_uri": OAUTH_REDIRECT}).encode()
+        req = urllib.request.Request(AUTH_LOCAL + "/oauth/token", data=data,
+            headers={"Content-Type": "application/x-www-form-urlencoded"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            tok = json.loads(r.read() or b"{}")
+        req = urllib.request.Request(AUTH_LOCAL + "/oauth/userinfo",
+            headers={"Authorization": "Bearer " + tok["access_token"]})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            info = json.loads(r.read() or b"{}")
+        return info if info.get("sub") else None
+    except Exception:
+        return None
+def oauth_migrate(c):
+    cols = [r[1] for r in c.execute("PRAGMA table_info(users)")]
+    for col in ("auth_sub", "auth_provider", "auth_name"):
+        if col not in cols:
+            c.execute(f"ALTER TABLE users ADD COLUMN {col} TEXT")
+    c.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_auth_sub "
+              "ON users(auth_sub) WHERE auth_sub IS NOT NULL AND auth_sub<>''")
+
+
+# ---- Cap 人机验证 (cap.plankhot.xyz, 自托管) ----
+CAP_SCOPE = "actions"
+CAP_LOCAL = os.environ.get("PLANK_CAP_LOCAL", "http://127.0.0.1:18090")
+def cap_secret():
+    v = os.environ.get("PLANK_CAP_SECRET", "")
+    if v:
+        return v
+    try:
+        for line in open(os.path.join(ROOT, "oauth.env")):
+            k, _, val = line.strip().partition("=")
+            if k.strip() == "CAP_SECRET":
+                return val.strip()
+    except OSError:
+        pass
+    return ""
+def cap_verify(token):
+    """Verify a Cap token server-side (single-use, fail closed)."""
+    sec = cap_secret()
+    if not sec or not token:
+        return False
+    try:
+        req = urllib.request.Request(
+            CAP_LOCAL + "/" + CAP_SCOPE + "/siteverify",
+            data=json.dumps({"secret": sec, "response": str(token)}).encode(),
+            headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return json.loads(r.read() or b"{}").get("success") is True
+    except Exception:
+        return False
+
+def oauth_username(c, info):
+    prov = str(info.get("provider") or "oauth")
+    name = re.sub(r"[^A-Za-z0-9_]", "_", str(info.get("name") or "")).strip("_")
+    prefix = {"github":"gh","lark":"lark","bilibili":"bili"}.get(prov, prov)
+    base = (f"{prefix}_{name}" if name else f"{prefix}_{info.get('provider_id','')}")[:20]
+    if len(base) < 3:
+        base = (base + "_user")[:20]
+    cand = base
+    while c.execute("SELECT id FROM users WHERE username=?", (cand,)).fetchone():
+        cand = (base[:15] + "_" + secrets.token_hex(2))[:20]
+    return cand
 
 # ---------- GitHub API ----------
 class GHError(Exception):
@@ -196,7 +302,7 @@ def build_workflow(o):
             b.append("  pull_request:\n")
     if debug:
         b.append('  workflow_dispatch:\n    inputs:\n      debug:\n'
-                 '        description: "Open interactive debug terminal (upterm, actor only)"\n'
+                 '        description: "Open interactive debug terminal (tmate, actor only)"\n'
                  '        type: boolean\n        default: false\n')
     else:
         b.append("  workflow_dispatch:\n")
@@ -409,13 +515,19 @@ font-family:ui-monospace,monospace;text-align:center;padding:10px}
 CLI 版：<a href="https://github.com/plank-bbbl/actions-debug">plank-bbbl/actions-debug</a></p></header>
 <main>
 <div id="auth" class="card hidden">
- <h3>首次使用：注册账号</h3>
- <p class="hint">先注册本站账号，再登录 GitHub，之后就能点选调试。</p>
- <label>用户名</label><input id="au" autocomplete="username" placeholder="3-20 位字母/数字/下划线">
- <label>邮箱（注册时填）</label><input id="ae" type="email" autocomplete="email">
- <label>密码（至少 8 位）</label><input id="ap" type="password" autocomplete="current-password">
- <div class="row"><button onclick="register()">注册</button>
- <button class="ghost" onclick="login()">已有账号，登录</button></div>
+ <h3>第三方登录（防秒注册）</h3>
+ <p class="hint">新账号只能用第三方账号创建。登录后再授权 GitHub（device flow），就能点选调试。</p>
+ <cap-widget id="capw" data-cap-api-endpoint="https://cap.plankhot.xyz/actions/"></cap-widget>
+ <p class="hint" id="caphint">先点上面的人机验证，再选登录方式。</p>
+ <div class="row">
+  <button onclick="oauthGo('github')">🐙 用 GitHub 登录</button>
+  <button class="ghost" onclick="oauthGo('lark')">🕊️ 用 Lark 登录</button>
+  <button class="ghost" onclick="oauthGo('bilibili')">📺 用 B站扫码</button>
+ </div>
+ <h3>老账号密码登录</h3>
+ <label>用户名</label><input id="au" autocomplete="username">
+ <label>密码</label><input id="ap" type="password" autocomplete="current-password">
+ <button class="ghost" onclick="login()">登录</button>
  <p class="msg" id="amsg"></p>
 </div>
 
@@ -460,7 +572,7 @@ CLI 版：<a href="https://github.com/plank-bbbl/actions-debug">plank-bbbl/actio
    <h3><span class="step">第 2 步</span> 触发运行</h3>
    <p class="hint">点 workflow 右边的「触发运行」就开始跑。勾上调试终端，跑的时候能在日志里拿到 SSH 地址进 runner。</p>
    <label>分支</label><input id="gbranch" value="main">
-   <label class="check"><input type="checkbox" id="gdebug"> 开调试终端（upterm，只限你本人 SSH 密钥）</label>
+   <label class="check"><input type="checkbox" id="gdebug"> 开调试终端（tmate，只限你本人 SSH 密钥）</label>
    <div id="gwfs"><p class="hint">先选仓库。</p></div>
   </div>
 
@@ -530,6 +642,13 @@ CLI 版：<a href="https://github.com/plank-bbbl/actions-debug">plank-bbbl/actio
 <footer>Actions Debug · <a href="https://github.com/plank-bbbl/actions-debug">开源 CLI 版</a>
  · <a href="https://plankhot.xyz/">PlankHot</a><br>
 只调试你自己的 workflow，不要拿 runner 当服务器/桌面。</footer>
+
+<script>
+window.CAP_CUSTOM_WASM_URL='https://cap.plankhot.xyz/assets/cap_wasm_bg.wasm';
+window.CAP_CUSTOM_HASHWX_URL='https://cap.plankhot.xyz/assets/hashwx.wasm';
+window.CAP_PAKO_URL='https://cap.plankhot.xyz/assets/pako_inflate.min.js';
+</script>
+<script src="https://cap.plankhot.xyz/assets/widget.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -549,8 +668,9 @@ async function refresh(){
   $('gh').classList.toggle('hidden', !me || !!me.github_login);
   $('app').classList.toggle('hidden', !me);
   if(me){
-    $('who').textContent='本站账号 '+me.username+
-      (me.github_login?(' · GitHub '+me.github_login):' · GitHub 未登录');
+    $('who').innerHTML='本站账号 '+esc(me.username)+
+      (me.github_login?(' · GitHub '+esc(me.github_login)):' · GitHub 未登录')+
+      (me.auth_provider?(' · 已绑 '+esc(me.auth_provider)):' · <a href="/auth/login?provider=github">绑 GitHub</a> <a href="/auth/login?provider=lark">绑 Lark</a> <a href="/auth/login?provider=bilibili">绑 B站</a>');
     if(!window._booted){ window._booted=1; bootTerm(); loadPresets();
       if(me.github_login) loadRepos(); }
   }
@@ -560,8 +680,11 @@ async function register(){
     password:$('ap').value}); $('amsg').textContent='注册成功，接下来登录 GitHub。';
     refresh(); }catch(e){ $('amsg').textContent=e.message; }
 }
+let capToken='';document.addEventListener('solve',e=>{if(e.target.id=='capw')capToken=e.detail.token});
+function oauthGo(p){if(!capToken){$('caphint').textContent='先完成人机验证';return}
+ location.href='/auth/login?provider='+p+'&cap_token='+encodeURIComponent(capToken)}
 async function login(){
-  try{ await api('/api/login',{username:$('au').value,password:$('ap').value});
+  try{ await api('/api/login',{username:$('au').value,password:$('ap').value,cap_token:capToken});
     refresh(); }catch(e){ $('amsg').textContent=e.message; }
 }
 async function logout(){ await api('/api/logout',{}); location.reload(); }
@@ -870,6 +993,8 @@ class H(BaseHTTPRequestHandler):
             if path == "/robots.txt":
                 return self.send_body(200, "User-agent: *\nAllow: /\nDisallow: /api/\n",
                                       "text/plain; charset=utf-8")
+            if path in ("/auth/login", "/auth/callback") and self.command == "GET":
+                return self.oauth_http(path)
             if path.startswith("/api/"):
                 return self.api(path)
             return self.send_json(404, {"error": "not found"})
@@ -879,6 +1004,56 @@ class H(BaseHTTPRequestHandler):
             try: self.send_json(500, {"error": "服务器错误：" + str(e)[:160]})
             except Exception: pass
 
+    def oauth_http(self, path):
+        qs = urllib.parse.parse_qs(urlparse(self.path).query)
+        if path == "/auth/login":
+            provider = (qs.get("provider") or ["github"])[0]
+            if provider not in OAUTH_PROVIDERS:
+                provider = "github"
+            if not window_ok("oauth:" + self.ip(), 30, 3600):
+                return self.send_json(429, {"error": "太频繁，稍后再试"})
+            if not self.current_user() and not cap_verify((qs.get("cap_token") or [""])[0]):
+                return self.send_json(403, {"error": "人机验证没过，回首页点 Cap 验证再登录"})
+            state = secrets.token_urlsafe(24)
+            return self.send_body(302, b"", "text/plain", {
+                "Location": oauth_authorize_url(provider, state),
+                "Set-Cookie": f"oauth_state={state}; Path=/auth; HttpOnly; "
+                              "Secure; SameSite=Lax; Max-Age=600"})
+        code = (qs.get("code") or [""])[0]
+        state = (qs.get("state") or [""])[0]
+        m = re.search(r"oauth_state=([A-Za-z0-9_-]+)", self.headers.get("Cookie") or "")
+        want = m.group(1) if m else ""
+        if not code or not state or not hmac.compare_digest(state, want):
+            return self.send_json(400, {"error": "第三方登录验证失败，回首页重试"})
+        info = oauth_exchange(code)
+        if not info:
+            return self.send_json(502, {"error": "第三方登录失败，稍后重试"})
+        sub = str(info["sub"]); provider = str(info.get("provider") or "")
+        c = db()
+        row = c.execute("SELECT * FROM users WHERE auth_sub=?", (sub,)).fetchone()
+        cur = self.current_user()
+        if row:
+            if cur and cur["id"] != row["id"]:
+                c.close(); return self.send_json(409, {"error": "这个第三方账号已绑另一个账号"})
+            uid = row["id"]
+        elif cur:
+            c.execute("UPDATE users SET auth_sub=?,auth_provider=?,auth_name=? WHERE id=?",
+                      (sub, provider, str(info.get("name") or ""), cur["id"]))
+            c.commit(); uid = cur["id"]
+        else:
+            u = oauth_username(c, info)
+            cur2 = c.execute(
+                "INSERT INTO users(username,email,pw_hash,pw_salt,created,"
+                "auth_sub,auth_provider,auth_name) VALUES(?,?,?,?,?,?,?,?)",
+                (u, str(info.get("email") or ""), "", "", int(time.time()),
+                 sub, provider, str(info.get("name") or "")))
+            c.commit(); uid = cur2.lastrowid
+        c.close()
+        extra = self.start_session(uid)
+        # send_body takes one Set-Cookie; session cookie is the important one
+        return self.send_body(302, b"", "text/plain",
+                              {"Location": "/", **extra})
+
     def api(self, path):
         if self.command == "POST" and \
                 self.headers.get("X-Requested-With") != "actions-debug-web":
@@ -886,6 +1061,7 @@ class H(BaseHTTPRequestHandler):
         body = self.json_body() if self.command == "POST" else {}
 
         if path == "/api/register" and self.command == "POST":
+            return self.send_json(403, {"error": "已关闭密码注册，请用 GitHub/Lark/B站第三方登录"})
             if not window_ok("reg:" + self.ip(), 5, 3600):
                 return self.send_json(429, {"error": "注册太频繁，稍后再试"})
             u = str(body.get("username", "")).strip()
@@ -911,6 +1087,8 @@ class H(BaseHTTPRequestHandler):
             return self.send_json(200, {"ok": True}, self.start_session(uid))
 
         if path == "/api/login" and self.command == "POST":
+            if not cap_verify(body.get("cap_token", "")):
+                return self.send_json(403, {"error": "人机验证没过，先点 Cap 验证"})
             if not window_ok("login:" + self.ip(), 20, 3600):
                 return self.send_json(429, {"error": "登录太频繁，稍后再试"})
             u = str(body.get("username", "")).strip()
@@ -928,6 +1106,7 @@ class H(BaseHTTPRequestHandler):
 
         if path == "/api/me":
             return self.send_json(200, {"username": user["username"],
+                                        "auth_provider": user["auth_provider"] if "auth_provider" in user.keys() else "",
                                         "github_login": user["github_login"]})
         if path == "/api/logout" and self.command == "POST":
             m = re.search(r"ad_session=([A-Za-z0-9_-]+)", self.headers.get("Cookie") or "")
