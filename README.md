@@ -28,6 +28,15 @@ Actions Debug 把这件事搬进终端：
 - `rerun --failed` 只重跑失败的 job
 - 真要进 runner 看现场：`dispatch debug.yml -f debug=true`，job 里开一个**交互终端**（tmate SSH），你连进去像用自己机器一样查文件、跑命令、看环境变量
 
+## 网页版
+
+不想装 CLI 的直接用网页版：**https://actions.plankhot.xyz/**
+
+同一套流程：首次注册账号 → GitHub device flow 登录 → 终端式调试
+（runs/watch/jobs/logs/rerun/cancel/workflows/dispatch）+ 模板向导
+（TUI 网页版，预览 YAML，可一键写入仓库 `.github/workflows/`）。
+源码在 [`web/`](web/)，纯 Python 标准库。
+
 ## 安装
 
 从 [Releases](https://github.com/plank-bbbl/actions-debug/releases) 下载对应平台的二进制，免编译、免依赖：

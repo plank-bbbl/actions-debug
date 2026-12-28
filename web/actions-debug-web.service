@@ -1,0 +1,18 @@
+[Unit]
+Description=Actions Debug web (actions.plankhot.xyz)
+After=network.target
+[Service]
+User=plankhot
+Group=plankhot
+WorkingDirectory=/opt/actions-debug-web
+ExecStart=/usr/bin/python3 /opt/actions-debug-web/app.py
+Environment=PORT=18083
+Restart=always
+RestartSec=3
+MemoryMax=256M
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/actions-debug-web
+PrivateTmp=true
+[Install]
+WantedBy=multi-user.target
