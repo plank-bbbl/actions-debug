@@ -47,7 +47,7 @@ func newDeviceFlow() *deviceFlow {
 	return &deviceFlow{
 		BaseURL:  strings.TrimRight(base, "/"),
 		ClientID: clientID,
-		HTTP:     &http.Client{Timeout: 30 * time.Second},
+		HTTP:     httpClient(30 * time.Second),
 		Sleep:    time.Sleep,
 	}
 }

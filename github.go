@@ -33,7 +33,7 @@ func newGHClient(a *Account) (*GHClient, error) {
 	if base == "" {
 		base = "https://api.github.com"
 	}
-	return &GHClient{BaseURL: strings.TrimRight(base, "/"), Token: token, HTTP: &http.Client{Timeout: 60 * time.Second}}, nil
+	return &GHClient{BaseURL: strings.TrimRight(base, "/"), Token: token, HTTP: httpClient(60 * time.Second)}, nil
 }
 
 func (c *GHClient) do(method, path string, body any) (int, []byte, http.Header, error) {
