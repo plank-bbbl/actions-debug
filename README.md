@@ -190,7 +190,7 @@ job 跑到调试步骤会打印一行 tmate SSH 连接命令，用你自己 GitH
 
 - 生成的 workflow 只有 `workflow_dispatch` 手动触发（能触发的人本来就有仓库写权限）
 - `debug` 输入默认 `false`，不勾选不开终端
-- tmate 限制只有触发者本人（`limit-access-to-actor`，认 GitHub SSH 密钥）能连
+- tmate 限制只有触发者本人（`limit-access-to-actor`，认 GitHub SSH 密钥）能连；触发者 GitHub 账号必须先挂 SSH 公钥（github.com/settings/keys），没挂会直接报错。实在没钥匙可传 `limit-access-to-actor: "false"`，但看到日志 SSH 串的人都能连，慎用
 - job 超时 45 分钟（composite step 不能设 timeout-minutes），忘了关也不会挂着
 - workflow 权限只读（`contents: read` + `actions: read`）
 - 本地账号和 token 只存本机，密码哈希存储，文件 0600

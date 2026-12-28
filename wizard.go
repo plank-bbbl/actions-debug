@@ -125,6 +125,7 @@ jobs:
         uses: plank-bbbl/actions-debug@v1
         with:
           enabled: "true"
+          # limit-access-to-actor: "false"  # only if actor has no GitHub SSH key; anyone seeing log SSH string can connect
 `)
 	}
 	return b.String()

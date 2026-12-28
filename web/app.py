@@ -220,7 +220,8 @@ def build_workflow(o):
         b.append('\n      - name: Interactive debug terminal\n'
                  '        if: ${{ !cancelled() && inputs.debug }}\n'
                  '        uses: plank-bbbl/actions-debug@v1\n'
-                 '        with:\n          enabled: "true"\n')
+                 '        with:\n          enabled: "true"\n'
+                 '          # limit-access-to-actor: "false"  # only if actor has no GitHub SSH key; anyone seeing log SSH string can connect\n')
     return "".join(b)
 
 # ---------- 终端命令 ----------

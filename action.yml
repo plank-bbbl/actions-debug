@@ -10,6 +10,10 @@ inputs:
     description: "Set to 'true' to open the debug terminal. Keep it wired to a workflow_dispatch boolean input that defaults to false."
     required: false
     default: "false"
+  limit-access-to-actor:
+    description: "Only the triggering actor (their GitHub SSH keys) can connect. Requires an SSH public key on the actor's GitHub profile (github.com/settings/keys). Set to 'false' only if the actor has no key — then anyone who sees the SSH string in the log can connect."
+    required: false
+    default: "true"
 
 runs:
   using: "composite"
@@ -22,7 +26,16 @@ runs:
         if [ "${{ inputs.enabled }}" != "true" ]; then
           echo "Debug terminal disabled (enabled != true). Nothing to do."
         else
-          echo "Opening debug terminal for the triggering actor only."
+          if [ "${{ inputs.limit-access-to-actor }}" = "true" ]; then
+            echo "Opening debug terminal for the triggering actor only."
+            if [ -z "$(curl -fsSL "https://github.com/$GITHUB_ACTOR.keys" 2>/dev/null)" ]; then
+              echo "::warning::$GITHUB_ACTOR has no SSH public key on GitHub, tmate will refuse to start."
+              echo "Fix: add a key at https://github.com/settings/keys (Termux: ssh-keygen, then paste ~/.ssh/id_ed25519.pub),"
+              echo "or pass limit-access-to-actor: \"false\" (anyone seeing the log SSH string can then connect)."
+            fi
+          else
+            echo "::warning::limit-access-to-actor=false: anyone who sees the SSH string in this log can connect."
+          fi
           echo "Connect with the SSH command printed below, debug, then exit the"
           echo "session (or: touch /tmp/continue) to let the job continue."
           echo "Capped by your job timeout-minutes. This is for debugging this workflow run."
@@ -38,4 +51,4 @@ runs:
       if: ${{ inputs.enabled == 'true' }}
       uses: mxschmitt/action-tmate@v3
       with:
-        limit-access-to-actor: true
+        limit-access-to-actor: ${{ inputs.limit-access-to-actor }}
