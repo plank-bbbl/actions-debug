@@ -171,7 +171,7 @@ actions-debug dispatch debug.yml -f debug=true
 actions-debug watch <run-id>    # 或去网页看日志
 ```
 
-job 跑到调试步骤会打印一行 upterm SSH 连接命令，用你自己 GitHub 账号的 SSH 密钥连进去，就是 runner 里的终端。调试完 `exit` 退出会话（或 `touch continue`），job 继续往下走。
+job 跑到调试步骤会打印一行 SSH 连接命令（形如 `ssh <token>@43.165.181.148 -p 80`），用你自己 GitHub 账号的 SSH 密钥连进去，就是 runner 里的终端。连接走我们自建的 uptermd 中继（PlankHot 服务器，SSH 与 HTTP 共用 80 端口分流，见 `server/`），不用公共中继。调试完 `exit` 退出会话（或 `touch continue`），job 继续往下走。
 
 也可以不用 CLI 生成的 workflow，直接在自己的 workflow 里加一步：
 
@@ -225,7 +225,7 @@ CI（`.github/workflows/build.yml`）在 push 时跑测试并交叉编译四个�
 
 ## 致谢
 
-交互终端基于 [owenthereal/action-upterm](https://github.com/owenthereal/action-upterm)（upterm）。
+交互终端基于 [owenthereal/action-upterm](https://github.com/owenthereal/action-upterm)（upterm），中继为自建 uptermd（见 `server/`）。
 
 ## License
 

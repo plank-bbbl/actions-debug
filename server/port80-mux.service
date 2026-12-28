@@ -1,0 +1,15 @@
+[Unit]
+Description=Port 80 mux: SSH to uptermd, HTTP to front door
+After=network.target uptermd.service free-jp-vpn-api.service
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/uptermd/port80_mux.py
+Restart=always
+RestartSec=2
+MemoryMax=128M
+NoNewPrivileges=true
+ProtectSystem=strict
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

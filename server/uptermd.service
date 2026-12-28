@@ -1,0 +1,20 @@
+[Unit]
+Description=Self-hosted uptermd relay (Actions Debug terminal, via port80 mux)
+After=network.target
+
+[Service]
+User=plankhot
+Group=plankhot
+WorkingDirectory=/opt/uptermd
+ExecStart=/opt/uptermd/uptermd --ssh-addr 127.0.0.1:18085 --node-addr 43.165.181.148:80 --hostname 43.165.181.148 --private-key /opt/uptermd/server_key --ssh-proxy-protocol --metric-addr 127.0.0.1:18086
+Environment=UPTERMD_USAGE_REPORTING=false
+Restart=always
+RestartSec=3
+MemoryMax=256M
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/uptermd
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
