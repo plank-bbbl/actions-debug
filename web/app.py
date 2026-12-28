@@ -210,15 +210,15 @@ def build_workflow(o):
     if preset["setup"]:
         b.append(preset["setup"])
     if o.get("kind") == "debug":
-        b.append('\n      - name: Show environment (no secrets)\n        run: |\n'
+        b.append('\n      - name: Show environment (no secrets)\n        shell: bash\n        run: |\n'
                  '          echo "repo=$GITHUB_REPOSITORY ref=$GITHUB_REF sha=$GITHUB_SHA actor=$GITHUB_ACTOR"\n'
                  '          uname -a\n          pwd && ls -la\n')
-    b.append("\n      - name: Run\n        run: |\n")
+    b.append("\n      - name: Run\n        shell: bash\n        run: |\n")
     for line in cmd.split("\n"):
         b.append("          " + line + "\n")
     if debug:
         b.append('\n      - name: Interactive debug terminal\n'
-                 '        if: ${{ inputs.debug }}\n'
+                 '        if: ${{ !cancelled() && inputs.debug }}\n'
                  '        uses: plank-bbbl/actions-debug@v1\n'
                  '        with:\n          enabled: "true"\n')
     return "".join(b)

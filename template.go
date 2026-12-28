@@ -40,6 +40,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Show environment (no secrets)
+        shell: bash
         run: |
           echo "repo=$GITHUB_REPOSITORY ref=$GITHUB_REF sha=$GITHUB_SHA actor=$GITHUB_ACTOR"
           uname -a
@@ -49,10 +50,11 @@ jobs:
       # e.g. your build / test commands. If one fails, re-run this
       # workflow with debug=true and inspect the runner live.
       - name: Your build / test steps
+        shell: bash
         run: echo "replace me with the failing command"
 
       - name: Interactive debug terminal
-        if: ${{ inputs.debug }}
+        if: ${{ !cancelled() && inputs.debug }}
         uses: plank-bbbl/actions-debug@v1
         with:
           enabled: "true"

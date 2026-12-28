@@ -103,6 +103,7 @@ jobs:
 	if o.Kind == "debug" {
 		b.WriteString(`
       - name: Show environment (no secrets)
+        shell: bash
         run: |
           echo "repo=$GITHUB_REPOSITORY ref=$GITHUB_REF sha=$GITHUB_SHA actor=$GITHUB_ACTOR"
           uname -a
@@ -113,14 +114,14 @@ jobs:
 	if cmd == "" {
 		cmd = "echo hello"
 	}
-	b.WriteString("\n      - name: Run\n        run: |\n")
+	b.WriteString("\n      - name: Run\n        shell: bash\n        run: |\n")
 	for _, line := range strings.Split(cmd, "\n") {
 		b.WriteString("          " + line + "\n")
 	}
 	if o.Debug {
 		b.WriteString(`
       - name: Interactive debug terminal
-        if: ${{ inputs.debug }}
+        if: ${{ !cancelled() && inputs.debug }}
         uses: plank-bbbl/actions-debug@v1
         with:
           enabled: "true"
