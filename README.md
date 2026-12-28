@@ -171,7 +171,7 @@ actions-debug dispatch debug.yml -f debug=true
 actions-debug watch <run-id>    # 或去网页看日志
 ```
 
-job 跑到调试步骤会打印一行 SSH 连接命令（形如 `ssh <token>@43.165.181.148 -p 80`），用你自己 GitHub 账号的 SSH 密钥连进去，就是 runner 里的终端。连接走我们自建的 uptermd 中继（PlankHot 服务器，SSH 与 HTTP 共用 80 端口分流，见 `server/`），不用公共中继。调试完 `exit` 退出会话（或 `touch continue`），job 继续往下走。
+job 跑到调试步骤会打印一行 SSH 连接命令（形如 `ssh <token>@43.165.181.148 -p 80`），用你自己 GitHub 账号的 SSH 密钥连进去，就是 runner 里的终端。连接走我们自建的 uptermd 中继（PlankHot 服务器，SSH 与 HTTP 共用 80 端口分流，见 `server/`），不用公共中继。调试完 `exit` 退出会话，job 继续往下走。Windows runner 进去是 PowerShell（`pwsh`，没有就退回 Windows PowerShell），起始目录是仓库 workspace；想要 `cmd` 或 MSYS2 bash 就给 action 传 `shell: cmd` / `shell: bash`（`shell: powershell` 强制旧版 PowerShell）。Linux/macOS 进 runner 默认 shell。
 
 也可以不用 CLI 生成的 workflow，直接在自己的 workflow 里加一步：
 
