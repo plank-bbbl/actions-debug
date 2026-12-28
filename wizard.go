@@ -70,7 +70,7 @@ func buildWorkflow(o templateOptions) string {
 		b.WriteString(`  workflow_dispatch:
     inputs:
       debug:
-        description: "Open interactive debug terminal (tmate, actor only)"
+        description: "Open interactive debug terminal (upterm, actor only)"
         type: boolean
         default: false
 `)

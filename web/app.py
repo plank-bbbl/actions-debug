@@ -196,7 +196,7 @@ def build_workflow(o):
             b.append("  pull_request:\n")
     if debug:
         b.append('  workflow_dispatch:\n    inputs:\n      debug:\n'
-                 '        description: "Open interactive debug terminal (tmate, actor only)"\n'
+                 '        description: "Open interactive debug terminal (upterm, actor only)"\n'
                  '        type: boolean\n        default: false\n')
     else:
         b.append("  workflow_dispatch:\n")
@@ -460,7 +460,7 @@ CLI 版：<a href="https://github.com/plank-bbbl/actions-debug">plank-bbbl/actio
    <h3><span class="step">第 2 步</span> 触发运行</h3>
    <p class="hint">点 workflow 右边的「触发运行」就开始跑。勾上调试终端，跑的时候能在日志里拿到 SSH 地址进 runner。</p>
    <label>分支</label><input id="gbranch" value="main">
-   <label class="check"><input type="checkbox" id="gdebug"> 开调试终端（tmate，只限你本人 SSH 密钥）</label>
+   <label class="check"><input type="checkbox" id="gdebug"> 开调试终端（upterm，只限你本人 SSH 密钥）</label>
    <div id="gwfs"><p class="hint">先选仓库。</p></div>
   </div>
 

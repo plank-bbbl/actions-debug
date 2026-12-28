@@ -26,7 +26,7 @@ Actions Debug 把这件事搬进终端：
 - `watch` 像 `tail -f` 一样盯着一个 run，哪个 step 正在跑实时显示
 - `logs --tail 100` 直接把日志拉到终端，不用在网页里翻
 - `rerun --failed` 只重跑失败的 job
-- 真要进 runner 看现场：`dispatch debug.yml -f debug=true`，job 里开一个**交互终端**（tmate SSH），你连进去像用自己机器一样查文件、跑命令、看环境变量
+- 真要进 runner 看现场：`dispatch debug.yml -f debug=true`，job 里开一个**交互终端**（upterm SSH），你连进去像用自己机器一样查文件、跑命令、看环境变量
 
 ## 网页版
 
@@ -171,7 +171,7 @@ actions-debug dispatch debug.yml -f debug=true
 actions-debug watch <run-id>    # 或去网页看日志
 ```
 
-job 跑到调试步骤会打印一行 tmate SSH 连接命令，用你自己 GitHub 账号的 SSH 密钥连进去，就是 runner 里的终端。调试完 `exit` 退出会话（或 `touch /tmp/continue`），job 继续往下走。
+job 跑到调试步骤会打印一行 upterm SSH 连接命令，用你自己 GitHub 账号的 SSH 密钥连进去，就是 runner 里的终端。调试完 `exit` 退出会话（或 `touch continue`），job 继续往下走。
 
 也可以不用 CLI 生成的 workflow，直接在自己的 workflow 里加一步：
 
@@ -191,7 +191,7 @@ job 跑到调试步骤会打印一行 tmate SSH 连接命令，用你自己 GitH
 
 - 生成的 workflow 只有 `workflow_dispatch` 手动触发（能触发的人本来就有仓库写权限）
 - `debug` 输入默认 `false`，不勾选不开终端
-- tmate 限制只有触发者本人（`limit-access-to-actor`，认 GitHub SSH 密钥）能连；触发者 GitHub 账号必须先挂 SSH 公钥（github.com/settings/keys），没挂会直接报错。实在没钥匙可传 `limit-access-to-actor: "false"`，但看到日志 SSH 串的人都能连，慎用
+- upterm 限制只有触发者本人（`limit-access-to-actor`，认 GitHub SSH 密钥）能连；触发者 GitHub 账号必须先挂 SSH 公钥（github.com/settings/keys），没挂会直接报错。实在没钥匙可传 `limit-access-to-actor: "false"`，但看到日志 SSH 串的人都能连，慎用
 - job 超时 45 分钟（composite step 不能设 timeout-minutes），忘了关也不会挂着
 - workflow 权限只读（`contents: read` + `actions: read`）
 - 本地账号和 token 只存本机，密码哈希存储，文件 0600
@@ -225,7 +225,7 @@ CI（`.github/workflows/build.yml`）在 push 时跑测试并交叉编译四个�
 
 ## 致谢
 
-交互终端基于 [mxschmitt/action-tmate](https://github.com/mxschmitt/action-tmate)（tmate）。
+交互终端基于 [owenthereal/action-upterm](https://github.com/owenthereal/action-upterm)（upterm）。
 
 ## License
 

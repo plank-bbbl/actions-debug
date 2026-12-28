@@ -619,7 +619,7 @@ func cmdDispatch(a *Account, args []string) error {
 	}
 	fmt.Printf("已触发 %s @ %s（%s）。看进度: actions-debug runs --repo %s\n", positional[0], *ref, repo, repo)
 	if inputs["debug"] == "true" {
-		fmt.Println("debug=true：job 跑到调试步骤时会打印 tmate SSH 连接命令，用你自己的 SSH 密钥连进去，调试完在终端里 exit 或 touch /tmp/continue 继续。")
+		fmt.Println("debug=true：job 跑到调试步骤时会打印 upterm SSH 连接命令，用你自己的 SSH 密钥连进去，调试完在终端里 exit 或 touch continue 继续。")
 	}
 	return nil
 }
