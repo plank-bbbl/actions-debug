@@ -11,9 +11,12 @@ Cloudflare 通配符橙云 + Flexible HTTPS。
 1. 首次注册本站账号（用户名/邮箱/密码，PBKDF2 哈希）
 2. 登录 GitHub：自带 device flow 协议（不用装 gh、不用粘贴 token），
    也可手动绑 PAT；token 服务端加密存储
-3. 终端式调试：`repo / runs / watch / jobs / logs / rerun / cancel /
-   workflows / dispatch / doctor / whoami`，watch 自动刷新
-4. 模板向导（TUI 网页版）：6 种预设，回答问题实时预览 YAML，
+3. GUI 点选调试（默认，新手用）：下拉选仓库 → 点 workflow「触发运行」
+   （可选分支/开调试终端）→ 点运行记录看 job/step、日志、重跑、取消，
+   全程不用敲命令；接口 `/api/gui/*`
+4. 模板向导：6 种预设，回答问题实时预览 YAML，
    可复制/下载/一键写入仓库 `.github/workflows/`
 
 本地跑：`PORT=18083 python3 app.py`（纯标准库，无依赖）。
+
+高级终端保留在第三个标签（runs/watch/logs 等命令）。

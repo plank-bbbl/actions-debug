@@ -3,7 +3,7 @@
 
 和 CLI 版 (github.com/plank-bbbl/actions-debug) 同一套流程，搬到网页：
 首次注册本站账号 -> GitHub device flow 登录（自带 CLI 协议，不用装 gh、
-不用粘贴 token；也可手动绑 PAT）-> 终端式调试 Actions（runs/watch/jobs/
+不用粘贴 token；也可手动绑 PAT）-> GUI 点选调试 Actions（选仓库/run/日志/触发）+ 高级终端（runs/watch/jobs/
 logs/rerun/cancel/workflows/dispatch）+ 模板向导（TUI 网页版，预览 YAML，
 可一键写入仓库 .github/workflows/）。
 
@@ -210,18 +210,17 @@ def build_workflow(o):
     if preset["setup"]:
         b.append(preset["setup"])
     if o.get("kind") == "debug":
-        b.append('\n      - name: Show environment (no secrets)\n        shell: bash\n        run: |\n'
+        b.append('\n      - name: Show environment (no secrets)\n        run: |\n'
                  '          echo "repo=$GITHUB_REPOSITORY ref=$GITHUB_REF sha=$GITHUB_SHA actor=$GITHUB_ACTOR"\n'
                  '          uname -a\n          pwd && ls -la\n')
-    b.append("\n      - name: Run\n        shell: bash\n        run: |\n")
+    b.append("\n      - name: Run\n        run: |\n")
     for line in cmd.split("\n"):
         b.append("          " + line + "\n")
     if debug:
         b.append('\n      - name: Interactive debug terminal\n'
-                 '        if: ${{ !cancelled() && inputs.debug }}\n'
+                 '        if: ${{ inputs.debug }}\n'
                  '        uses: plank-bbbl/actions-debug@v1\n'
-                 '        with:\n          enabled: "true"\n'
-                 '          # limit-access-to-actor: "false"  # only if actor has no GitHub SSH key; anyone seeing log SSH string can connect\n')
+                 '        with:\n          enabled: "true"\n')
     return "".join(b)
 
 # ---------- 终端命令 ----------
@@ -364,8 +363,8 @@ def term_command(user, repo, line):
 # ---------- 页面 ----------
 PAGE = r"""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Actions Debug 网页版 — 像终端一样调试 GitHub Actions</title>
-<meta name="description" content="Actions Debug 网页版：注册后登录 GitHub，像终端一样看 run、盯进度、拉日志、重跑失败 job；模板向导不用写 YAML，一键生成 workflow。">
+<title>Actions Debug 网页版 — 点选调试 GitHub Actions</title>
+<meta name="description" content="Actions Debug 网页版 GUI：点选仓库、workflow 和 run，看日志、触发、重跑，不用敲命令；模板向导不用写 YAML。">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#0d1117;color:#e6edf3;
 font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
@@ -373,13 +372,22 @@ a{color:#58a6ff}header{padding:18px 16px 6px;max-width:920px;margin:auto}
 h1{font-size:22px;margin:0}header p{color:#8b949e;margin:6px 0 0;font-size:14px}
 main{max-width:920px;margin:auto;padding:12px 16px 40px}
 .card{background:#161b22;border:1px solid #30363d;border-radius:12px;padding:16px;margin:12px 0}
+.card h3{margin:0 0 10px}.hint{color:#8b949e;font-size:13px;margin:4px 0 10px}
 input,select,textarea{background:#0d1117;color:#e6edf3;border:1px solid #30363d;
-border-radius:8px;padding:10px;width:100%;font-size:15px;margin:4px 0 10px}
-button{background:#238636;color:#fff;border:0;border-radius:8px;padding:10px 18px;
-font-size:15px;cursor:pointer}button.ghost{background:#21262d;border:1px solid #30363d}
-button:active{opacity:.8}.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1}
-.tabs{display:flex;gap:8px;margin:12px 0}.tabs button{flex:1}
+border-radius:8px;padding:11px;width:100%;font-size:15px;margin:4px 0 10px}
+button{background:#238636;color:#fff;border:0;border-radius:8px;padding:11px 16px;
+font-size:15px;cursor:pointer}button.ghost{background:#21262d;border:1px solid #30363d;color:#e6edf3}
+button.blue{background:#1f6feb}button.danger{background:#b62324}
+button:disabled{opacity:.5}button:active{opacity:.8}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1}
+.tabs{display:flex;gap:8px;margin:12px 0}.tabs button{flex:1;background:#21262d;border:1px solid #30363d}
 .tabs button.on{background:#1f6feb}
+.item{display:flex;justify-content:space-between;align-items:center;gap:10px;
+background:#0d1117;border:1px solid #30363d;border-radius:10px;padding:12px;margin:8px 0;cursor:pointer}
+.item:hover{border-color:#58a6ff}.item.sel{border-color:#1f6feb;background:#12233d}
+.item .t{font-weight:600}.item .s{color:#8b949e;font-size:13px;margin-top:2px}
+.badge{white-space:nowrap;font-size:13px;padding:4px 10px;border-radius:20px;background:#21262d}
+.badge.ok{color:#3fb950}.badge.bad{color:#ff7b72}.badge.run{color:#d29922}
 #term{background:#010409;border:1px solid #30363d;border-radius:12px;padding:12px;
 height:52vh;overflow:auto;font-family:ui-monospace,Menlo,Consolas,monospace;
 font-size:13px;line-height:1.55;white-space:pre-wrap;word-break:break-all}
@@ -388,21 +396,21 @@ font-size:13px;line-height:1.55;white-space:pre-wrap;word-break:break-all}
 .prompt span{font-family:ui-monospace,monospace;color:#7ee787;white-space:nowrap}
 .prompt input{margin:0;font-family:ui-monospace,monospace}
 pre{background:#010409;border:1px solid #30363d;border-radius:8px;padding:12px;
-overflow:auto;font-size:12.5px;line-height:1.5}
+overflow:auto;font-size:12.5px;line-height:1.5;max-height:55vh;white-space:pre-wrap;word-break:break-all}
 label{font-size:13px;color:#8b949e}.big{font-size:30px;letter-spacing:3px;
 font-family:ui-monospace,monospace;text-align:center;padding:10px}
 .msg{color:#d29922;font-size:14px;min-height:20px}.ok{color:#3fb950}
 .hidden{display:none}footer{color:#8b949e;font-size:13px;text-align:center;padding:20px}
-.check{display:flex;align-items:center;gap:8px}.check input{width:auto;margin:0}
+.check{display:flex;align-items:center;gap:8px;font-size:14px;color:#e6edf3}
+.check input{width:auto;margin:0}.step{color:#58a6ff}
 </style></head><body>
 <header><h1>🖥️ Actions Debug 网页版</h1>
-<p>像终端一样调试 GitHub Actions：看 run、盯进度、拉日志、重跑失败 job。
-不会写 workflow？模板向导回答几个问题就行。CLI 版：
-<a href="https://github.com/plank-bbbl/actions-debug">plank-bbbl/actions-debug</a></p></header>
+<p>点选就能调试 GitHub Actions，不用敲命令：选仓库 → 点触发/点运行记录 → 看日志。
+CLI 版：<a href="https://github.com/plank-bbbl/actions-debug">plank-bbbl/actions-debug</a></p></header>
 <main>
 <div id="auth" class="card hidden">
- <h3 style="margin-top:0">首次使用：注册账号</h3>
- <p style="color:#8b949e;font-size:14px">先注册本站账号，再登录 GitHub，之后才能用调试终端。</p>
+ <h3>首次使用：注册账号</h3>
+ <p class="hint">先注册本站账号，再登录 GitHub，之后就能点选调试。</p>
  <label>用户名</label><input id="au" autocomplete="username" placeholder="3-20 位字母/数字/下划线">
  <label>邮箱（注册时填）</label><input id="ae" type="email" autocomplete="email">
  <label>密码（至少 8 位）</label><input id="ap" type="password" autocomplete="current-password">
@@ -412,9 +420,8 @@ font-family:ui-monospace,monospace;text-align:center;padding:10px}
 </div>
 
 <div id="gh" class="card hidden">
- <h3 style="margin-top:0">登录 GitHub</h3>
- <p style="color:#8b949e;font-size:14px">自带 device flow 协议（和 gh auth login 一样），
- 不用装 gh、不用粘贴 token。点下面按钮，拿到一次性代码后去 GitHub 输入授权。</p>
+ <h3>登录 GitHub</h3>
+ <p class="hint">不用装 gh、不用粘贴 token。点按钮，拿到一次性代码后去 GitHub 输入授权。</p>
  <div id="ghstart"><button onclick="ghStart()">登录 GitHub</button></div>
  <div id="ghcode" class="hidden">
   <p>1. 打开 <a href="https://github.com/login/device" target="_blank" rel="noopener">github.com/login/device</a></p>
@@ -433,18 +440,54 @@ font-family:ui-monospace,monospace;text-align:center;padding:10px}
   <span style="float:right"><button class="ghost" onclick="logout()">退出</button></span>
  </div>
  <div class="tabs">
-  <button id="tab-term" class="on" onclick="showTab('term')">终端</button>
-  <button id="tab-wiz" onclick="showTab('wiz')">模板向导</button>
+  <button id="tab-gui" class="on" onclick="showTab('gui')">① 调试（点选）</button>
+  <button id="tab-wiz" onclick="showTab('wiz')">② 创建模板</button>
+  <button id="tab-term" onclick="showTab('term')">高级终端</button>
  </div>
- <section id="pane-term">
-  <div id="term"></div>
-  <div class="prompt"><span id="ps1">actions-debug&gt;</span>
-   <input id="tin" placeholder="输入 help 看命令" autocomplete="off"
-    autocapitalize="off" spellcheck="false"></div>
+
+ <section id="pane-gui">
+  <div class="card">
+   <h3><span class="step">第 1 步</span> 选仓库</h3>
+   <select id="grepo" onchange="pickRepo()"><option value="">正在加载你的仓库…</option></select>
+   <div class="row">
+    <input id="grepo-manual" placeholder="或手动填 owner/repo，如 plank-bbbl/testwin" style="margin:0">
+    <button class="ghost" style="flex:0 0 auto" onclick="manualRepo()">使用这个</button>
+   </div>
+   <p class="msg" id="gmsg"></p>
+  </div>
+
+  <div class="card" id="wfcard">
+   <h3><span class="step">第 2 步</span> 触发运行</h3>
+   <p class="hint">点 workflow 右边的「触发运行」就开始跑。勾上调试终端，跑的时候能在日志里拿到 SSH 地址进 runner。</p>
+   <label>分支</label><input id="gbranch" value="main">
+   <label class="check"><input type="checkbox" id="gdebug"> 开调试终端（tmate，只限你本人 SSH 密钥）</label>
+   <div id="gwfs"><p class="hint">先选仓库。</p></div>
+  </div>
+
+  <div class="card">
+   <h3><span class="step">第 3 步</span> 运行记录（点一条看详情）</h3>
+   <button class="ghost" onclick="loadRuns()">🔄 刷新</button>
+   <div id="gruns"><p class="hint">先选仓库。</p></div>
+  </div>
+
+  <div class="card hidden" id="detail">
+   <h3 id="dtitle">运行详情</h3>
+   <div id="djobs"></div>
+   <div class="row" style="margin-top:10px">
+    <button class="blue" onclick="guiLogs()">📄 看日志</button>
+    <button class="ghost" onclick="guiRerun(false)">重跑</button>
+    <button class="ghost" onclick="guiRerun(true)">只重跑失败</button>
+    <button class="danger" onclick="guiCancel()">取消</button>
+   </div>
+   <p><a id="dlink" href="#" target="_blank" rel="noopener">在 GitHub 打开这条运行 ↗</a></p>
+   <pre id="dlogs" class="hidden"></pre>
+  </div>
  </section>
+
  <section id="pane-wiz" class="hidden">
   <div class="card">
-   <h3 style="margin-top:0">创建 workflow 模板（向导）</h3>
+   <h3>创建 workflow 模板（向导）</h3>
+   <p class="hint">仓库还没有 workflow？选一种，回答几个问题，一键写入仓库。</p>
    <label>1. 要哪种模板？</label><select id="wkind" onchange="presetChanged()"></select>
    <label>2. workflow 名字</label><input id="wname">
    <label>3. 什么时候运行？</label>
@@ -474,6 +517,14 @@ font-family:ui-monospace,monospace;text-align:center;padding:10px}
    <p class="msg" id="wmsg"></p>
   </div>
  </section>
+
+ <section id="pane-term" class="hidden">
+  <p class="hint">高级用户用：敲命令调试（help 看命令）。新手用「① 调试（点选）」就行。</p>
+  <div id="term"></div>
+  <div class="prompt"><span id="ps1">actions-debug&gt;</span>
+   <input id="tin" placeholder="输入 help 看命令" autocomplete="off"
+    autocapitalize="off" spellcheck="false"></div>
+ </section>
 </div>
 </main>
 <footer>Actions Debug · <a href="https://github.com/plank-bbbl/actions-debug">开源 CLI 版</a>
@@ -481,7 +532,9 @@ font-family:ui-monospace,monospace;text-align:center;padding:10px}
 只调试你自己的 workflow，不要拿 runner 当服务器/桌面。</footer>
 <script>
 const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let me=null, repo=localStorage.getItem('ad_repo')||'', presets={}, history=[], hi=-1, watching=null;
+let curRun=null, reposCache=[];
 async function api(path, body){
   const r=await fetch(path,{method:body?'POST':'GET',
     headers:{'Content-Type':'application/json','X-Requested-With':'actions-debug-web'},
@@ -498,7 +551,8 @@ async function refresh(){
   if(me){
     $('who').textContent='本站账号 '+me.username+
       (me.github_login?(' · GitHub '+me.github_login):' · GitHub 未登录');
-    if(!window._booted){ window._booted=1; bootTerm(); loadPresets(); }
+    if(!window._booted){ window._booted=1; bootTerm(); loadPresets();
+      if(me.github_login) loadRepos(); }
   }
 }
 async function register(){
@@ -526,8 +580,8 @@ async function ghPoll(){
   try{
     const d=await api('/api/github/device/poll',{});
     if(d.status==='ok'){ clearInterval(pollTimer);
-      $('ghmsg').innerHTML='<span class="ok">GitHub 登录成功：'+d.github_login+'</span>';
-      refresh(); }
+      $('ghmsg').innerHTML='<span class="ok">GitHub 登录成功：'+esc(d.github_login)+'</span>';
+      window._booted=0; refresh(); }
     else if(d.status==='expired'||d.status==='denied'){
       clearInterval(pollTimer); $('ghmsg').textContent='代码已失效，重新点登录。';
       $('ghstart').classList.remove('hidden'); $('ghcode').classList.add('hidden'); }
@@ -535,16 +589,131 @@ async function ghPoll(){
 }
 async function bindPat(){
   try{ const d=await api('/api/github/bind',{token:$('pat').value});
-    $('ghmsg').innerHTML='<span class="ok">已绑定 GitHub：'+d.github_login+'</span>';
-    refresh(); }catch(e){ $('ghmsg').textContent=e.message; }
+    $('ghmsg').innerHTML='<span class="ok">已绑定 GitHub：'+esc(d.github_login)+'</span>';
+    window._booted=0; refresh(); }catch(e){ $('ghmsg').textContent=e.message; }
 }
 function showTab(t){
-  $('pane-term').classList.toggle('hidden',t!=='term');
-  $('pane-wiz').classList.toggle('hidden',t!=='wiz');
-  $('tab-term').classList.toggle('on',t==='term');
-  $('tab-wiz').classList.toggle('on',t==='wiz');
+  for(const x of ['gui','wiz','term']){
+    $('pane-'+x).classList.toggle('hidden',t!==x);
+    $('tab-'+x).classList.toggle('on',t===x);
+  }
   if(t==='term') $('tin').focus();
 }
+/* ---- GUI 点选 ---- */
+function badge(status,conclusion){
+  const v=conclusion||status;
+  const cls=conclusion==='success'?'ok':(conclusion?'bad':'run');
+  const label={success:'✓ 成功',failure:'✗ 失败',cancelled:'⊘ 已取消',
+    skipped:'⊘ 跳过',timed_out:'✗ 超时',in_progress:'● 运行中',
+    queued:'… 排队中',waiting:'… 等待',pending:'… 等待'}[v]||v;
+  return '<span class="badge '+cls+'">'+esc(label)+'</span>';
+}
+function gmsg(t,ok){ $('gmsg').innerHTML=ok?'<span class="ok">'+esc(t)+'</span>':esc(t); }
+async function loadRepos(){
+  try{
+    const d=await api('/api/gui/repos',{}); reposCache=d.repos;
+    $('grepo').innerHTML='<option value="">— 选一个仓库 —</option>'+
+      d.repos.map(r=>'<option value="'+esc(r.full_name)+'">'+esc(r.full_name)+
+        (r.private?'（私有）':'')+'</option>').join('');
+    if(repo && d.repos.some(r=>r.full_name===repo)){ $('grepo').value=repo; pickRepo(); }
+    else if(repo){ $('grepo-manual').value=repo; }
+  }catch(e){ $('grepo').innerHTML='<option value="">加载失败</option>'; gmsg(e.message); }
+}
+function setRepo(r,branch){
+  repo=r; localStorage.setItem('ad_repo',repo); ps1();
+  $('wrepo').value=repo;
+  if(branch) $('gbranch').value=branch;
+  gmsg('当前仓库：'+repo,true);
+  loadWorkflows(); loadRuns();
+}
+function pickRepo(){
+  const r=$('grepo').value; if(!r) return;
+  const info=reposCache.find(x=>x.full_name===r);
+  setRepo(r, info?info.default_branch:'main');
+}
+function manualRepo(){
+  const r=$('grepo-manual').value.trim();
+  if(!/^[\w.-]+\/[\w.-]+$/.test(r)){ gmsg('格式不对，要 owner/repo'); return; }
+  setRepo(r);
+}
+async function loadWorkflows(){
+  if(!repo) return;
+  $('gwfs').innerHTML='<p class="hint">加载中…</p>';
+  try{
+    const d=await api('/api/gui/workflows',{repo});
+    if(!d.workflows.length){
+      $('gwfs').innerHTML='<p class="hint">这个仓库还没有 workflow。点上面「② 创建模板」建一个。</p>';
+      return;
+    }
+    $('gwfs').innerHTML=d.workflows.map(w=>
+      '<div class="item" style="cursor:default"><div><div class="t">'+esc(w.name)+'</div>'+
+      '<div class="s">'+esc(w.path)+(w.state!=='active'?' · '+esc(w.state):'')+'</div></div>'+
+      '<button onclick="guiDispatch(\''+esc(w.file)+'\')">▶ 触发运行</button></div>').join('');
+  }catch(e){ $('gwfs').innerHTML='<p class="hint">'+esc(e.message)+'</p>'; }
+}
+async function guiDispatch(file){
+  try{
+    const d=await api('/api/gui/dispatch',{repo,workflow:file,
+      ref:$('gbranch').value.trim()||'main',debug:$('gdebug').checked});
+    gmsg(d.message+'，下面运行记录里看进度。',true);
+    setTimeout(loadRuns,2500);
+  }catch(e){ gmsg(e.message); }
+}
+async function loadRuns(){
+  if(!repo){ gmsg('先选仓库'); return; }
+  try{
+    const d=await api('/api/gui/runs',{repo});
+    if(!d.runs.length){
+      $('gruns').innerHTML='<p class="hint">还没有运行记录。用第 2 步触发一次，或先去「② 创建模板」。</p>';
+      return;
+    }
+    $('gruns').innerHTML=d.runs.map(r=>
+      '<div class="item'+(curRun===r.id?' sel':'')+'" onclick="openRun('+r.id+')">'+
+      '<div><div class="t">#'+r.number+' '+esc(r.name)+'</div>'+
+      '<div class="s">'+esc(r.branch)+' · '+esc(r.event)+' · '+
+      esc((r.created_at||'').slice(5,16).replace('T',' '))+'</div></div>'+
+      badge(r.status,r.conclusion)+'</div>').join('');
+  }catch(e){ $('gruns').innerHTML='<p class="hint">'+esc(e.message)+'</p>'; }
+}
+async function openRun(id){
+  curRun=id; $('detail').classList.remove('hidden');
+  $('dtitle').textContent='运行详情 加载中…'; $('djobs').innerHTML='';
+  $('dlogs').classList.add('hidden');
+  $('detail').scrollIntoView({behavior:'smooth'});
+  try{
+    const d=await api('/api/gui/run',{repo,id});
+    $('dtitle').innerHTML='#'+d.run.number+' '+esc(d.run.name)+' '+badge(d.run.status,d.run.conclusion);
+    $('dlink').href=d.run.html_url;
+    $('djobs').innerHTML=d.jobs.map(j=>
+      '<div class="item" style="cursor:default;display:block"><div class="t">'+
+      esc(j.icon)+' '+esc(j.name)+'</div>'+
+      j.steps.map(s=>'<div class="s">'+esc(s.icon)+' '+esc(s.name)+'</div>').join('')+
+      '</div>').join('')||'<p class="hint">还没有 job。</p>';
+    loadRuns();
+  }catch(e){ $('dtitle').textContent=e.message; }
+}
+async function guiLogs(){
+  if(!curRun) return;
+  $('dlogs').classList.remove('hidden'); $('dlogs').textContent='拉日志中…';
+  try{
+    const d=await api('/api/gui/logs',{repo,id:curRun});
+    $('dlogs').textContent=d.logs;
+    $('dlogs').scrollTop=$('dlogs').scrollHeight;
+  }catch(e){ $('dlogs').textContent=e.message; }
+}
+async function guiRerun(failed){
+  if(!curRun) return;
+  try{ const d=await api('/api/gui/rerun',{repo,id:curRun,failed});
+    gmsg(d.message,true); setTimeout(()=>{loadRuns();openRun(curRun);},2500);
+  }catch(e){ gmsg(e.message); }
+}
+async function guiCancel(){
+  if(!curRun) return;
+  try{ const d=await api('/api/gui/cancel',{repo,id:curRun});
+    gmsg(d.message,true); setTimeout(()=>{loadRuns();openRun(curRun);},2500);
+  }catch(e){ gmsg(e.message); }
+}
+/* ---- 高级终端 ---- */
 function print(text, cls){
   const div=document.createElement('div'); if(cls) div.className=cls;
   div.textContent=text; $('term').appendChild(div);
@@ -555,7 +724,7 @@ function bootTerm(){
   print('Actions Debug 网页版 — 输入 help 看命令。');
   if(repo) print('当前仓库: '+repo); else print('先设置仓库：repo owner/repo');
   if(!me.github_login) print('还没登录 GitHub：先完成上面的 GitHub 登录。','err');
-  ps1(); $('tin').focus();
+  ps1();
 }
 async function runCmd(line, echo=true){
   if(echo) print('> '+line,'cmd');
@@ -590,10 +759,11 @@ $('tin').addEventListener('keydown', async e=>{
     },5000);
   }
 });
+/* ---- 模板向导 ---- */
 async function loadPresets(){
   const d=await api('/api/template/presets'); presets=d.presets;
   $('wkind').innerHTML=Object.entries(presets)
-    .map(([k,p])=>'<option value="'+k+'">'+p.label+'</option>').join('');
+    .map(([k,p])=>'<option value="'+k+'">'+esc(p.label)+'</option>').join('');
   if(repo) $('wrepo').value=repo;
   presetChanged();
 }
@@ -619,7 +789,7 @@ function preview(){
 async function copyYaml(){
   await navigator.clipboard.writeText($('wpreview').textContent);
   $('wmsg').innerHTML='<span class="ok">已复制，粘贴到 .github/workflows/'+
-    $('wfile').value+' 即可。</span>';
+    esc($('wfile').value)+' 即可。</span>';
 }
 function downloadYaml(){
   const a=document.createElement('a');
@@ -631,9 +801,10 @@ async function writeRepo(){
   try{
     const d=await api('/api/template/write',
       {...wizBody(),repo:$('wrepo').value,overwrite:$('woverwrite').checked});
-    $('wmsg').innerHTML='<span class="ok">已写入 '+d.path+
-      '，去终端 dispatch '+( $('wfile').value)+' 触发。</span>';
+    $('wmsg').innerHTML='<span class="ok">已写入 '+esc(d.path)+
+      '，回「① 调试（点选）」点触发运行。</span>';
     repo=$('wrepo').value.trim(); localStorage.setItem('ad_repo',repo); ps1();
+    loadWorkflows(); loadRuns();
   }catch(e){ $('wmsg').textContent=e.message; }
 }
 refresh();
@@ -859,6 +1030,99 @@ class H(BaseHTTPRequestHandler):
                       (login, enc(token), user["id"]))
             c.commit(); c.close()
             return self.send_json(200, {"ok": True, "github_login": login})
+
+        # ---------- GUI API（点选，不用敲命令） ----------
+        if path.startswith("/api/gui/"):
+            if not user["github_token_enc"]:
+                return self.send_json(400, {"error": "先登录 GitHub"})
+            if not window_ok("gui:" + str(user["id"]), 600, 3600):
+                return self.send_json(429, {"error": "操作太频繁，稍后再试"})
+            token = dec(user["github_token_enc"])
+            try:
+                if path == "/api/gui/repos":
+                    repos = gh(token, "GET",
+                        "/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator")
+                    return self.send_json(200, {"repos": [
+                        {"full_name": r["full_name"], "private": r["private"],
+                         "default_branch": r.get("default_branch") or "main",
+                         "updated_at": r.get("updated_at", "")} for r in repos]})
+                repo = parse_repo(str(body.get("repo", "")))
+                if path == "/api/gui/runs":
+                    runs = gh(token, "GET",
+                        f"/repos/{repo}/actions/runs?per_page=20")["workflow_runs"]
+                    return self.send_json(200, {"runs": [
+                        {"id": r["id"], "number": r["run_number"], "name": r["name"],
+                         "status": r["status"], "conclusion": r.get("conclusion"),
+                         "branch": r.get("head_branch") or "-",
+                         "event": r.get("event", ""), "created_at": r["created_at"],
+                         "html_url": r["html_url"],
+                         "icon": icon(r["status"], r.get("conclusion"))}
+                        for r in runs]})
+                if path == "/api/gui/workflows":
+                    wfs = gh(token, "GET",
+                        f"/repos/{repo}/actions/workflows?per_page=100")["workflows"]
+                    return self.send_json(200, {"workflows": [
+                        {"id": w["id"], "name": w["name"], "state": w["state"],
+                         "file": os.path.basename(w["path"]), "path": w["path"]}
+                        for w in wfs]})
+                if path == "/api/gui/dispatch":
+                    wf = os.path.basename(str(body.get("workflow", "")))
+                    if not wf:
+                        return self.send_json(400, {"error": "没选 workflow"})
+                    ref = str(body.get("ref", "main")).strip()[:100] or "main"
+                    payload = {"ref": ref}
+                    if body.get("debug"):
+                        payload["inputs"] = {"debug": "true"}
+                    gh(token, "POST",
+                       f"/repos/{repo}/actions/workflows/{urllib.parse.quote(wf)}/dispatches",
+                       payload)
+                    return self.send_json(200, {"ok": True,
+                        "message": f"已触发 {wf}（分支 {ref}" +
+                                   ("，开调试终端" if body.get("debug") else "") + "）"})
+                rid = parse_id(str(body.get("id", "")))
+                if path == "/api/gui/run":
+                    run = gh(token, "GET", f"/repos/{repo}/actions/runs/{rid}")
+                    jobs = gh(token, "GET",
+                        f"/repos/{repo}/actions/runs/{rid}/jobs?per_page=100")["jobs"]
+                    return self.send_json(200, {
+                        "run": {"id": run["id"], "number": run["run_number"],
+                                "name": run["name"], "status": run["status"],
+                                "conclusion": run.get("conclusion"),
+                                "branch": run.get("head_branch") or "-",
+                                "html_url": run["html_url"],
+                                "icon": icon(run["status"], run.get("conclusion"))},
+                        "jobs": [{"name": j["name"], "status": j["status"],
+                                  "conclusion": j.get("conclusion"),
+                                  "icon": icon(j["status"], j.get("conclusion")),
+                                  "steps": [{"name": s["name"], "status": s["status"],
+                                             "conclusion": s.get("conclusion"),
+                                             "icon": icon(s["status"], s.get("conclusion"))}
+                                            for s in (j.get("steps") or [])]}
+                                 for j in jobs]})
+                if path == "/api/gui/logs":
+                    data = gh(token, "GET",
+                              f"/repos/{repo}/actions/runs/{rid}/logs", raw=True)
+                    try:
+                        zf = zipfile.ZipFile(io.BytesIO(data))
+                        text = "\n".join(
+                            f"===== {n} =====\n" + zf.read(n).decode("utf-8", "replace")
+                            for n in sorted(zf.namelist()))
+                    except zipfile.BadZipFile:
+                        text = data.decode("utf-8", "replace")
+                    lines = text.splitlines()
+                    return self.send_json(200, {
+                        "logs": "\n".join(lines[-400:]) or "（日志为空，run 可能还没跑完）"})
+                if path == "/api/gui/rerun":
+                    p = f"/repos/{repo}/actions/runs/{rid}/rerun" + \
+                        ("-failed-jobs" if body.get("failed") else "")
+                    gh(token, "POST", p, {})
+                    return self.send_json(200, {"ok": True, "message": "已重跑"})
+                if path == "/api/gui/cancel":
+                    gh(token, "POST", f"/repos/{repo}/actions/runs/{rid}/cancel", {})
+                    return self.send_json(200, {"ok": True, "message": "已取消"})
+            except GHError as e:
+                return self.send_json(400, {"error": str(e)})
+            return self.send_json(404, {"error": "not found"})
 
         if path == "/api/term" and self.command == "POST":
             if not window_ok("term:" + str(user["id"]), 300, 3600):

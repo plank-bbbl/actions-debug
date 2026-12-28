@@ -32,9 +32,10 @@ Actions Debug 把这件事搬进终端：
 
 不想装 CLI 的直接用网页版：**https://actions.plankhot.xyz/**
 
-同一套流程：首次注册账号 → GitHub device flow 登录 → 终端式调试
-（runs/watch/jobs/logs/rerun/cancel/workflows/dispatch）+ 模板向导
-（TUI 网页版，预览 YAML，可一键写入仓库 `.github/workflows/`）。
+同一套流程：首次注册账号 → GitHub device flow 登录 → **GUI 点选调试**
+（选仓库 → 点触发运行 → 点运行记录看日志/重跑/取消，不用敲命令）
++ 模板向导（预览 YAML，可一键写入仓库 `.github/workflows/`）
++ 高级终端（runs/watch/jobs/logs 等命令，老手用）。
 源码在 [`web/`](web/)，纯 Python 标准库。
 
 ## 安装
