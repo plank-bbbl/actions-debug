@@ -1,0 +1,40 @@
+name: "Actions Debug Terminal"
+description: "Open an interactive tmate terminal inside the runner to debug your own workflow. Manual, actor-only, time-limited."
+author: "plank-bbbl"
+branding:
+  icon: "terminal"
+  color: "orange"
+
+inputs:
+  enabled:
+    description: "Set to 'true' to open the debug terminal. Keep it wired to a workflow_dispatch boolean input that defaults to false."
+    required: false
+    default: "false"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Actions Debug — context
+      shell: bash
+      run: |
+        echo "repo=$GITHUB_REPOSITORY ref=$GITHUB_REF sha=$GITHUB_SHA"
+        echo "actor=$GITHUB_ACTOR event=$GITHUB_EVENT_NAME runner=$RUNNER_OS/$RUNNER_ARCH"
+        if [ "${{ inputs.enabled }}" != "true" ]; then
+          echo "Debug terminal disabled (enabled != true). Nothing to do."
+        else
+          echo "Opening debug terminal for the triggering actor only."
+          echo "Connect with the SSH command printed below, debug, then exit the"
+          echo "session (or: touch /tmp/continue) to let the job continue."
+          echo "Hard limit: 30 minutes. This is for debugging this workflow run."
+        fi
+
+    # tmate gives an SSH terminal into this runner. Access is limited to
+    # the actor who triggered the run (their GitHub SSH keys), and the
+    # step times out after 30 minutes so a forgotten session cannot
+    # hold the runner.
+    - name: Actions Debug — interactive terminal (tmate)
+      if: ${{ inputs.enabled == 'true' }}
+      timeout-minutes: 30
+      uses: mxschmitt/action-tmate@v3
+      with:
+        limit-access-to-actor: true
