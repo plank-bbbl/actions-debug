@@ -69,4 +69,4 @@ jobs:
           gh release create "$GITHUB_REF_NAME" dist/* \
             --repo "$GITHUB_REPOSITORY" \
             --title "Actions Debug $GITHUB_REF_NAME" \
-            --notes "像终端一样调试 GitHub Actions。首次使用先注册本地账号：actions-debug register。手机 Termux 用 linux-arm64 版。"
+            --notes "像终端一样调试 GitHub Actions。v0.2.0：首次注册后自带 device flow 登录 GitHub（不用装 gh）；init 打开 TUI 向导创建 workflow 模板（数字键/方向键，Termux 适配）。手机 Termux 用 linux-arm64 版。"

@@ -25,27 +25,9 @@ type GHClient struct {
 }
 
 func newGHClient(a *Account) (*GHClient, error) {
-	token := ""
-	if a != nil {
-		token = a.Token
-	}
+	token := resolveToken(a)
 	if token == "" {
-		token = os.Getenv("ACTIONS_DEBUG_TOKEN")
-	}
-	if token == "" {
-		token = os.Getenv("GH_TOKEN")
-	}
-	if token == "" {
-		token = os.Getenv("GITHUB_TOKEN")
-	}
-	if token == "" {
-		// Reuse an existing gh CLI login instead of storing another copy.
-		if out, err := exec.Command("gh", "auth", "token").Output(); err == nil {
-			token = strings.TrimSpace(string(out))
-		}
-	}
-	if token == "" {
-		return nil, errors.New("没有 GitHub token：运行 actions-debug bind-github，或先 gh auth login")
+		return nil, errors.New("还没登录 GitHub：运行 actions-debug github-login（自带 device flow，不用装 gh）")
 	}
 	base := os.Getenv("ACTIONS_DEBUG_API_URL")
 	if base == "" {

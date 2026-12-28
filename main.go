@@ -11,20 +11,22 @@ import (
 )
 
 // Version is set at build time with -ldflags "-X main.Version=...".
-var Version = "0.1.0"
+var Version = "0.2.0"
 
 const usage = `Actions Debug — 像终端一样调试 GitHub Actions
 
-首次使用需要注册账号（本地账号，只存本机）：
-  actions-debug register            注册（交互式）
-  actions-debug login               登录
+首次使用需要注册本地账号 + 登录 GitHub（自带 device flow，不用装 gh）：
+  actions-debug register            注册（交互式，注册完自动登录 GitHub）
+  actions-debug github-login        登录 GitHub（浏览器输一次性代码）
+  actions-debug login               登录本地账号
   actions-debug whoami              看当前账号
   actions-debug logout              退出登录
-  actions-debug bind-github         绑定 GitHub token（或先 gh auth login，可跳过）
+  actions-debug bind-github         手动绑定 GitHub token（可选）
 
 调试命令（需登录）：
   actions-debug shell               进入终端式交互界面（推荐）
-  actions-debug init                生成 .github/workflows/debug.yml 调试 workflow
+  actions-debug init                TUI 向导创建 workflow 模板（不会写 YAML 用这个）
+  actions-debug init --yes          直接生成默认 debug.yml（非交互）
   actions-debug runs [--repo o/r]   列最近的 workflow runs
   actions-debug watch <run-id>      盯着一个 run 直到结束（像 tail -f）
   actions-debug jobs <run-id>       看 run 里每个 job / step 的状态
@@ -54,7 +56,11 @@ func main() {
 func run(args []string) error {
 	if len(args) == 0 {
 		// Bare invocation = open the terminal. First run registers.
-		if _, err := ensureAuth(); err != nil {
+		account, err := ensureAuth()
+		if err != nil {
+			return err
+		}
+		if err := ensureGitHub(account); err != nil {
 			return err
 		}
 		return cmdShell(nil)
@@ -92,9 +98,18 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+	// First use must log in to GitHub before any real debugging.
+	switch args[0] {
+	case "shell", "repl", "runs", "watch", "jobs", "logs", "rerun", "cancel", "workflows", "dispatch":
+		if err := ensureGitHub(account); err != nil {
+			return err
+		}
+	}
 	switch args[0] {
 	case "bind-github":
 		return cmdBindGitHub(account, args[1:])
+	case "github-login", "login-github":
+		return cmdGitHubLogin(account, args[1:])
 	case "init":
 		return cmdInit(args[1:])
 	case "shell", "repl":
@@ -131,7 +146,14 @@ func ensureAuth() (*Account, error) {
 	}
 	if errors.Is(err, errNoAccount) {
 		if isTTY() {
-			return interactiveRegister()
+			a, err := interactiveRegister()
+			if err != nil {
+				return nil, err
+			}
+			if err := githubLogin(a); err != nil {
+				return nil, err
+			}
+			return a, nil
 		}
 		return nil, fmt.Errorf("%w：运行 actions-debug register", errNoAccount)
 	}
@@ -147,8 +169,11 @@ func cmdRegister(args []string) error {
 		return err
 	}
 	if *username == "" && *email == "" && *password == "" && isTTY() {
-		_, err := interactiveRegister()
-		return err
+		a, err := interactiveRegister()
+		if err != nil {
+			return err
+		}
+		return githubLogin(a)
 	}
 	pw := *password
 	if pw == "" {
@@ -158,7 +183,7 @@ func cmdRegister(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("注册成功，欢迎 %s（已自动登录）\n", a.Username)
+	fmt.Printf("注册成功，欢迎 %s（已自动登录）。下一步登录 GitHub: actions-debug github-login\n", a.Username)
 	return nil
 }
 
@@ -233,7 +258,19 @@ func cmdInit(args []string) error {
 	fs := flag.NewFlagSet("init", flag.ContinueOnError)
 	path := fs.String("path", "", "输出路径，默认 .github/workflows/debug.yml")
 	force := fs.Bool("force", false, "覆盖已有文件")
+	tuiFlag := fs.Bool("tui", false, "强制打开 TUI 向导创建模板")
+	yes := fs.Bool("yes", false, "非交互：直接生成默认 debug.yml")
 	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	// On a terminal, default to the TUI wizard: it guides people who
+	// don't know how to write a workflow template by hand.
+	if *tuiFlag || (!*yes && *path == "" && isTTY()) {
+		_, err := templateWizardTTY()
+		if errors.Is(err, errTUICancel) {
+			fmt.Println("已取消，没写任何文件。")
+			return nil
+		}
 		return err
 	}
 	out, err := initWorkflow(*path, *force)
@@ -638,6 +675,19 @@ func cmdShell(args []string) error {
 	}
 	scanner := bufio.NewScanner(os.Stdin)
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	if isTTY() && len(listWorkflowFiles(".")) == 0 {
+		if _, err := os.Stat(".git"); err == nil {
+			fmt.Print("当前仓库还没有 workflow 模板，要用 TUI 向导创建吗？[Y/n] ")
+			if scanner.Scan() {
+				ans := strings.ToLower(strings.TrimSpace(scanner.Text()))
+				if ans == "" || ans == "y" || ans == "yes" {
+					if _, err := templateWizardTTY(); err != nil && !errors.Is(err, errTUICancel) {
+						fmt.Println("错误:", err)
+					}
+				}
+			}
+		}
+	}
 	for {
 		fmt.Printf("actions-debug%s> ", repoSuffix(repo))
 		if !scanner.Scan() {
@@ -662,7 +712,7 @@ func cmdShell(args []string) error {
   cancel <run-id>
   workflows              列 workflow
   dispatch <wf.yml> [k=v ...]   手动触发（debug=true 开调试终端）
-  init                   生成 debug.yml
+  init                   TUI 向导创建 workflow 模板
   doctor / whoami / exit`)
 		case "repo":
 			if len(rest) < 1 {

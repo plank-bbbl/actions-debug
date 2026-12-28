@@ -267,6 +267,6 @@ func interactiveRegister() (*Account, error) {
 	if err != nil {
 		return nil, err
 	}
-	fmt.Printf("注册成功，欢迎 %s。下一步：actions-debug bind-github 绑定 GitHub，或装了 gh 并登录过可直接用。\n", a.Username)
+	fmt.Printf("注册成功，欢迎 %s。接下来登录 GitHub。\n", a.Username)
 	return a, nil
 }
