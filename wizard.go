@@ -39,6 +39,50 @@ var templatePresets = []templatePreset{
 	{"blank", "空白手动 workflow（自己填命令）", "Manual", "manual.yml", "echo hello", "", false},
 }
 
+// windowsChineseStep is auto-added to every Windows template:
+// zh-CN culture/language, China timezone, UTF-8 codepage and
+// PowerShell/cmd profiles so the debug terminal opens in Chinese.
+const windowsChineseStep = `
+      - name: 设置中文（Windows 自动）
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          chcp 65001 | Out-Null
+          [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
+          [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+          $OutputEncoding = [Text.UTF8Encoding]::new($false)
+          try { Set-WinUserLanguageList -LanguageList zh-CN -Force } catch {}
+          try { Set-Culture zh-CN } catch {}
+          try { Set-WinHomeLocation -GeoId 45 } catch {}
+          try { Set-TimeZone -Id 'China Standard Time' } catch {}
+          try { Set-WinSystemLocale zh-CN } catch {}
+          foreach ($kv in @{LANG='zh_CN.UTF-8'; LANGUAGE='zh_CN:zh'; PYTHONUTF8='1'; PYTHONIOENCODING='utf-8'}.GetEnumerator()) {
+            [Environment]::SetEnvironmentVariable($kv.Key, $kv.Value, 'User')
+            [Environment]::SetEnvironmentVariable($kv.Key, $kv.Value, 'Machine')
+            "$($kv.Key)=$($kv.Value)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          }
+          $profileBlock = @'
+          # actions-debug: Chinese UTF-8 terminal
+          chcp 65001 > $null
+          [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
+          [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+          $OutputEncoding = [Text.UTF8Encoding]::new($false)
+          $env:LANG = 'zh_CN.UTF-8'; $env:LANGUAGE = 'zh_CN:zh'
+          try { Set-Culture zh-CN } catch {}
+          '@
+          foreach ($p in @("$HOME\Documents\PowerShell\Microsoft.PowerShell_profile.ps1", "$HOME\Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1")) {
+            New-Item -ItemType Directory -Force -Path (Split-Path $p) | Out-Null
+            if (-not (Test-Path $p) -or -not (Select-String -Path $p -SimpleMatch 'actions-debug: Chinese' -Quiet)) {
+              Add-Content -Path $p -Value $profileBlock -Encoding utf8
+            }
+          }
+          try { New-Item -Path 'HKCU:\Software\Microsoft\Command Processor' -Force | Out-Null; Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Command Processor' -Name AutoRun -Value 'chcp 65001>nul' } catch {}
+          try { git config --global core.quotepath false; git config --global i18n.commitEncoding utf-8; git config --global i18n.logOutputEncoding utf-8 } catch {}
+          Write-Host "中文已设置: Culture=$((Get-Culture).Name) TimeZone=$((Get-TimeZone).Id)"
+          Write-Host '你好，Windows 中文终端'
+`
+
 func presetByKind(kind string) templatePreset {
 	for _, p := range templatePresets {
 		if p.kind == kind {
@@ -99,6 +143,9 @@ jobs:
 `, slug(o.Name), slug(o.Name), o.Runner, timeout)
 	if preset.setup != "" {
 		b.WriteString(preset.setup)
+	}
+	if strings.HasPrefix(o.Runner, "windows") {
+		b.WriteString(windowsChineseStep)
 	}
 	if o.Kind == "debug" {
 		b.WriteString(`

@@ -285,6 +285,8 @@ def sanitize_filename(name):
         name += ".yml"
     return name
 
+WINDOWS_CHINESE_STEP = '\n      - name: 设置中文（Windows 自动）\n        if: runner.os == \'Windows\'\n        shell: pwsh\n        run: |\n          $ErrorActionPreference = \'Continue\'\n          chcp 65001 | Out-Null\n          [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)\n          [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)\n          $OutputEncoding = [Text.UTF8Encoding]::new($false)\n          try { Set-WinUserLanguageList -LanguageList zh-CN -Force } catch {}\n          try { Set-Culture zh-CN } catch {}\n          try { Set-WinHomeLocation -GeoId 45 } catch {}\n          try { Set-TimeZone -Id \'China Standard Time\' } catch {}\n          try { Set-WinSystemLocale zh-CN } catch {}\n          foreach ($kv in @{LANG=\'zh_CN.UTF-8\'; LANGUAGE=\'zh_CN:zh\'; PYTHONUTF8=\'1\'; PYTHONIOENCODING=\'utf-8\'}.GetEnumerator()) {\n            [Environment]::SetEnvironmentVariable($kv.Key, $kv.Value, \'User\')\n            [Environment]::SetEnvironmentVariable($kv.Key, $kv.Value, \'Machine\')\n            "$($kv.Key)=$($kv.Value)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8\n          }\n          $profileBlock = @\'\n          # actions-debug: Chinese UTF-8 terminal\n          chcp 65001 > $null\n          [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)\n          [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)\n          $OutputEncoding = [Text.UTF8Encoding]::new($false)\n          $env:LANG = \'zh_CN.UTF-8\'; $env:LANGUAGE = \'zh_CN:zh\'\n          try { Set-Culture zh-CN } catch {}\n          \'@\n          foreach ($p in @("$HOME\\Documents\\PowerShell\\Microsoft.PowerShell_profile.ps1", "$HOME\\Documents\\WindowsPowerShell\\Microsoft.PowerShell_profile.ps1")) {\n            New-Item -ItemType Directory -Force -Path (Split-Path $p) | Out-Null\n            if (-not (Test-Path $p) -or -not (Select-String -Path $p -SimpleMatch \'actions-debug: Chinese\' -Quiet)) {\n              Add-Content -Path $p -Value $profileBlock -Encoding utf8\n            }\n          }\n          try { New-Item -Path \'HKCU:\\Software\\Microsoft\\Command Processor\' -Force | Out-Null; Set-ItemProperty -Path \'HKCU:\\Software\\Microsoft\\Command Processor\' -Name AutoRun -Value \'chcp 65001>nul\' } catch {}\n          try { git config --global core.quotepath false; git config --global i18n.commitEncoding utf-8; git config --global i18n.logOutputEncoding utf-8 } catch {}\n          Write-Host "中文已设置: Culture=$((Get-Culture).Name) TimeZone=$((Get-TimeZone).Id)"\n          Write-Host \'你好，Windows 中文终端\'\n'
+
 def build_workflow(o):
     preset = PRESETS.get(o.get("kind"), PRESETS["debug"])
     name = (o.get("name") or preset["name"]).strip()[:80] or preset["name"]
@@ -315,6 +317,8 @@ def build_workflow(o):
              "    steps:\n      - uses: actions/checkout@v4\n")
     if preset["setup"]:
         b.append(preset["setup"])
+    if runner.startswith("windows"):
+        b.append(WINDOWS_CHINESE_STEP)
     if o.get("kind") == "debug":
         b.append('\n      - name: Show environment (no secrets)\n        run: |\n'
                  '          echo "repo=$GITHUB_REPOSITORY ref=$GITHUB_REF sha=$GITHUB_SHA actor=$GITHUB_ACTOR"\n'

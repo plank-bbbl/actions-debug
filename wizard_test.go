@@ -82,6 +82,15 @@ func TestBuildWorkflowVariants(t *testing.T) {
 	if strings.Contains(ci, "tmate") || strings.Contains(ci, "inputs.debug") {
 		t.Error("non-debug workflow should not open a terminal")
 	}
+	win := buildWorkflow(templateOptions{Kind: "debug", Name: "Debug", Trigger: "manual", Runner: "windows-latest", Command: "echo hi", Debug: true})
+	for _, want := range []string{"设置中文", "zh-CN", "China Standard Time", "chcp 65001", "windows-latest"} {
+		if !strings.Contains(win, want) {
+			t.Errorf("windows workflow missing %q\n%s", want, win)
+		}
+	}
+	if strings.Contains(debug, "设置中文") {
+		t.Error("ubuntu workflow should not get the Windows Chinese step")
+	}
 }
 
 // Drive the whole wizard with keystrokes: pick Go template (4),

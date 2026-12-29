@@ -171,7 +171,7 @@ actions-debug dispatch debug.yml -f debug=true
 actions-debug watch <run-id>    # 或去网页看日志
 ```
 
-job 跑到调试步骤会打印一行 SSH 连接命令（形如 `ssh <token>@43.165.181.148 -p 80`），用你自己 GitHub 账号的 SSH 密钥连进去，就是 runner 里的终端。连接走我们自建的 uptermd 中继（PlankHot 服务器，SSH 与 HTTP 共用 80 端口分流，见 `server/`），不用公共中继。调试完 `exit` 退出会话，job 继续往下走。Windows runner 进去是 PowerShell（`pwsh`，没有就退回 Windows PowerShell），起始目录是仓库 workspace；想要 `cmd` 或 MSYS2 bash 就给 action 传 `shell: cmd` / `shell: bash`（`shell: powershell` 强制旧版 PowerShell）。Linux/macOS 进 runner 默认 shell。
+job 跑到调试步骤会打印一行 SSH 连接命令（形如 `ssh <token>@43.165.181.148 -p 80`），用你自己 GitHub 账号的 SSH 密钥连进去，就是 runner 里的终端。连接走我们自建的 uptermd 中继（PlankHot 服务器，SSH 与 HTTP 共用 80 端口分流，见 `server/`），不用公共中继。调试完 `exit` 退出会话，job 继续往下走。Windows runner 进去是 PowerShell（`pwsh`，没有就退回 Windows PowerShell），起始目录是仓库 workspace；想要 `cmd` 或 MSYS2 bash 就给 action 传 `shell: cmd` / `shell: bash`（`shell: powershell` 强制旧版 PowerShell）。Linux/macOS 进 runner 默认 shell。Windows 模板自动中文：选 windows-latest 生成的模板带「设置中文」步骤（zh-CN 语言/区域、北京时间、UTF-8 代码页 65001、PowerShell/cmd profile），action 本身在 Windows 开调试终端前也会再设一遍，进终端就是中文 UTF-8 环境（系统区域设置需重启才完全生效，runner 不重启）。
 
 也可以不用 CLI 生成的 workflow，直接在自己的 workflow 里加一步：
 
